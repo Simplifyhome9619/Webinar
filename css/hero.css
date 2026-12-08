@@ -351,6 +351,30 @@
   color: var(--think);
 }
 
+/* Form-variant: slot picker sits inside the registration form, so it
+   needs to blend with the surrounding fields instead of looking like
+   a standalone hero block. */
+.slot-picker--form {
+  margin: 0;
+  padding: 0;
+  max-width: none;
+  background: transparent;
+  border: 0;
+  border-radius: 0;
+}
+
+.slot-picker--form .slot-picker__options {
+  gap: 0.4rem;
+}
+
+.slot-picker--form .slot-pill {
+  padding: 0.55rem 0.3rem;
+}
+
+.slot-picker--form .slot-pill__date {
+  font-size: 0.95rem;
+}
+
 .webinar-cards {
   display: grid;
   grid-template-columns: 1fr 1fr;
