@@ -7,56 +7,96 @@
 (function () {
   "use strict";
 
-  /* ---- Countdown to the live session (supports multiple countdowns on the page) ---- */
-  // Target: Saturday, 5 December 2026, 6:00 PM IST (UTC+5:30)
-  const WEBINAR_TS = new Date("2026-12-05T18:00:00+05:30").getTime();
+  /* ---- Webinar slots + countdown (3 Saturdays; earliest is default) ---- */
+  // Each slot is a separate Zoom session; all at 6:00 PM IST. Countdown
+  // ticks to whichever slot is currently selected on the page (slot pills
+  // in the hero drive this).
+  const SLOTS = [
+    { label: "Sat, 19 Dec", iso: "2026-12-19T18:00:00+05:30" },
+    { label: "Sat, 26 Dec", iso: "2026-12-26T18:00:00+05:30" },
+    { label: "Sat, 2 Jan",  iso: "2027-01-02T18:00:00+05:30" }
+  ];
+  let WEBINAR_TS = new Date(SLOTS[0].iso).getTime();
   const WEBINAR_LEN_MS = 90 * 60 * 1000; // 90 min live window
 
-  const countdownEls = document.querySelectorAll(".countdown");
+  const countdownEls  = document.querySelectorAll(".countdown");
+  const slotPills     = document.querySelectorAll(".slot-pill");
+  const slotInput     = document.getElementById("slotInput");
+  const selectedSlot  = document.getElementById("selectedSlotLabel");
 
-  if (countdownEls.length) {
-    const pad = (n) => String(n).padStart(2, "0");
+  const pad = (n) => String(n).padStart(2, "0");
+  function renderMsg(el, cls, text) {
+    el.innerHTML = '<div class="countdown__msg ' + cls + '">' + text + "</div>";
+  }
 
-    function renderMsg(el, cls, text) {
-      el.innerHTML =
-        '<div class="countdown__msg ' + cls + '">' + text + "</div>";
-    }
+  let countdownTimer;
+  function tick() {
+    if (!countdownEls.length) return;
+    const diff = WEBINAR_TS - Date.now();
 
-    let timer;
-    function tick() {
-      const diff = WEBINAR_TS - Date.now();
-
-      if (diff <= 0) {
-        countdownEls.forEach(function (el) {
-          if (diff > -WEBINAR_LEN_MS) {
-            renderMsg(el, "", "Session is live now &mdash; join on Zoom");
-          } else {
-            renderMsg(el, "countdown__msg--ended", "Session ended.");
-          }
-        });
-        window.clearInterval(timer);
-        return;
-      }
-
-      const d = pad(Math.floor(diff / 86400000));
-      const h = pad(Math.floor((diff % 86400000) / 3600000));
-      const m = pad(Math.floor((diff % 3600000) / 60000));
-      const s = pad(Math.floor((diff % 60000) / 1000));
-
+    if (diff <= 0) {
       countdownEls.forEach(function (el) {
-        const dEl = el.querySelector("[data-d]");
-        const hEl = el.querySelector("[data-h]");
-        const mEl = el.querySelector("[data-m]");
-        const sEl = el.querySelector("[data-s]");
-        if (dEl) dEl.textContent = d;
-        if (hEl) hEl.textContent = h;
-        if (mEl) mEl.textContent = m;
-        if (sEl) sEl.textContent = s;
+        if (diff > -WEBINAR_LEN_MS) {
+          renderMsg(el, "", "Session is live now &mdash; join on Zoom");
+        } else {
+          renderMsg(el, "countdown__msg--ended", "Session ended.");
+        }
       });
+      window.clearInterval(countdownTimer);
+      return;
     }
 
+    const d = pad(Math.floor(diff / 86400000));
+    const h = pad(Math.floor((diff % 86400000) / 3600000));
+    const m = pad(Math.floor((diff % 3600000) / 60000));
+    const s = pad(Math.floor((diff % 60000) / 1000));
+
+    countdownEls.forEach(function (el) {
+      const dEl = el.querySelector("[data-d]");
+      const hEl = el.querySelector("[data-h]");
+      const mEl = el.querySelector("[data-m]");
+      const sEl = el.querySelector("[data-s]");
+      if (dEl) dEl.textContent = d;
+      if (hEl) hEl.textContent = h;
+      if (mEl) mEl.textContent = m;
+      if (sEl) sEl.textContent = s;
+    });
+  }
+
+  function startCountdown() {
+    if (countdownTimer) window.clearInterval(countdownTimer);
+    // Clear any "ended" message so a re-selected future slot can re-render
+    countdownEls.forEach(function (el) {
+      const msg = el.querySelector(".countdown__msg");
+      if (msg) msg.remove();
+    });
     tick();
-    timer = window.setInterval(tick, 1000);
+    countdownTimer = window.setInterval(tick, 1000);
+  }
+
+  if (countdownEls.length) startCountdown();
+
+  // Slot picker: click a pill to switch the countdown + the hidden
+  // form field (`slot`) + the "Your Slot" readout in the info card.
+  if (slotPills.length) {
+    slotPills.forEach(function (pill) {
+      pill.addEventListener("click", function () {
+        slotPills.forEach(function (p) {
+          p.classList.remove("is-selected");
+          p.setAttribute("aria-checked", "false");
+        });
+        pill.classList.add("is-selected");
+        pill.setAttribute("aria-checked", "true");
+
+        const iso   = pill.getAttribute("data-slot");
+        const label = pill.getAttribute("data-label") || "";
+        if (iso) WEBINAR_TS = new Date(iso).getTime();
+        if (slotInput)    slotInput.value       = label;
+        if (selectedSlot) selectedSlot.textContent = label;
+
+        startCountdown();
+      });
+    });
   }
 
   /* ---- Mobile menu toggle ---- */
@@ -148,6 +188,7 @@
         country: formData.get("country") || "",
         phone:   (formData.get("country") || "") + " " + (formData.get("phone") || ""),
         email:   formData.get("email")   || "",
+        slot:    formData.get("slot")    || "",  // picked webinar date
         source:  source  // A/B test tag: auto-detected from hostname
       };
 
@@ -173,7 +214,7 @@
 
       // Fire GTM event before we hand the visitor off to TagMango.
       window.dataLayer = window.dataLayer || [];
-      window.dataLayer.push({ event: "webinar_lead", source: source });
+      window.dataLayer.push({ event: "webinar_lead", source: source, slot: data.slot });
 
       // Flash the "redirecting" state briefly so the user sees confirmation,
       // then send them to TagMango. 250ms is enough for the swap to render
